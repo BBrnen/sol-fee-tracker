@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOL Fee Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #050a0e; --panel: #0d1b24; --border: #1a3040; --accent: #00ffc2;
+  --accent2: #7b5ea7; --text: #e0f4ff; --muted: #5b8a9a; --danger: #ff4d6d; --card: #0a1820;
+}
+body { background: var(--bg); color: var(--text); font-family: 'Syne', sans-serif; min-height: 100vh; overflow-x: hidden; }
+body::before {
+  content: ''; position: fixed; inset: 0;
+  background-image: linear-gradient(rgba(0,255,194,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,194,0.03) 1px, transparent 1px);
+  background-size: 40px 40px; pointer-events: none; z-index: 0;
+}
+.glow-orb { position: fixed; width: 600px; height: 600px; border-radius: 50%; background: radial-gradient(circle, rgba(0,255,194,0.06) 0%, transparent 70%); top: -200px; right: -200px; pointer-events: none; z-index: 0; }
+.glow-orb2 { position: fixed; width: 400px; height: 400px; border-radius: 50%; background: radial-gradient(circle, rgba(123,94,167,0.07) 0%, transparent 70%); bottom: -100px; left: -100px; pointer-events: none; z-index: 0; }
+.container { position: relative; z-index: 1; max-width: 780px; margin: 0 auto; padding: 48px 20px 80px; }
+header { margin-bottom: 48px; }
+.logo-row { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.logo-icon { width: 44px; height: 44px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+h1 { font-size: clamp(28px, 5vw, 42px); font-weight: 800; letter-spacing: -1px; line-height: 1; }
+h1 span { color: var(--accent); }
+.subtitle { font-family: 'Space Mono', monospace; font-size: 13px; color: var(--muted); letter-spacing: 0.5px; margin-top: 8px; }
+.form-card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 32px; margin-bottom: 32px; position: relative; overflow: hidden; }
+.form-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, var(--accent), var(--accent2), transparent); }
+.field { margin-bottom: 20px; }
+label { display: block; font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+input[type="text"], input[type="date"] { width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: 'Space Mono', monospace; font-size: 14px; padding: 14px 16px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
+input[type="text"]:focus, input[type="date"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,255,194,0.08); }
+input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.6) sepia(1) saturate(3) hue-rotate(120deg); cursor: pointer; }
+.row-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 500px) { .row-fields { grid-template-columns: 1fr; } }
+.rpc-note { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.6; }
+.rpc-note a { color: var(--accent); text-decoration: none; }
+.btn { width: 100%; padding: 16px; background: var(--accent); color: #050a0e; border: none; border-radius: 8px; font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 700; cursor: pointer; transition: opacity 0.2s, transform 0.1s; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.btn:hover { opacity: 0.9; } .btn:active { transform: scale(0.99); } .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.spinner { width: 18px; height: 18px; border: 2px solid rgba(0,0,0,0.2); border-top-color: #050a0e; border-radius: 50%; animation: spin 0.7s linear infinite; display: none; }
+.btn.loading .spinner { display: block; } .btn.loading .btn-text { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.error-box { background: rgba(255,77,109,0.08); border: 1px solid rgba(255,77,109,0.3); border-radius: 8px; padding: 14px 16px; font-family: 'Space Mono', monospace; font-size: 13px; color: var(--danger); line-height: 1.5; display: none; margin-top: 16px; }
+#results { display: none; }
+.summary-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+@media (max-width: 580px) { .summary-grid { grid-template-columns: 1fr; } }
+.stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 24px 20px; position: relative; overflow: hidden; animation: fadeUp 0.4s ease both; }
+.stat-card.highlight { border-color: rgba(0,255,194,0.3); background: linear-gradient(135deg, rgba(0,255,194,0.04), var(--panel)); }
+.stat-card.highlight::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, var(--accent), transparent); }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+.stat-label { font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+.stat-value { font-size: 20px; font-weight: 800; color: var(--text); line-height: 1; word-break: break-all; }
+.stat-value.accent { color: var(--accent); }
+.stat-sub { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted); margin-top: 6px; }
+.section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.section-title { font-size: 16px; font-weight: 700; }
+.export-btn { background: transparent; border: 1px solid var(--border); color: var(--accent); font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 1px; padding: 8px 14px; border-radius: 6px; cursor: pointer; transition: background 0.2s, border-color 0.2s; }
+.export-btn:hover { background: rgba(0,255,194,0.05); border-color: var(--accent); }
+.tx-list { display: flex; flex-direction: column; gap: 8px; }
+.tx-row { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 16px; animation: fadeUp 0.3s ease both; transition: border-color 0.2s; }
+.tx-row:hover { border-color: rgba(0,255,194,0.2); }
+.tx-sig { font-family: 'Space Mono', monospace; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tx-sig a { color: var(--accent); text-decoration: none; }
+.tx-sig a:hover { text-decoration: underline; }
+.tx-time { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.tx-fee { font-family: 'Space Mono', monospace; font-size: 13px; font-weight: 700; color: var(--accent); white-space: nowrap; text-align: right; }
+.tx-status { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 8px; flex-shrink: 0; }
+.tx-status.failed { background: var(--danger); }
+.tx-meta { display: flex; align-items: center; overflow: hidden; }
+.tag { display: inline-block; font-family: 'Space Mono', monospace; font-size: 9px; letter-spacing: 1px; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; margin-left: 6px; background: rgba(255,77,109,0.15); color: var(--danger); border: 1px solid rgba(255,77,109,0.3); }
+.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 20px; font-family: 'Space Mono', monospace; font-size: 12px; color: var(--muted); }
+.page-btn { background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 7px 14px; border-radius: 6px; cursor: pointer; font-family: 'Space Mono', monospace; font-size: 11px; transition: border-color 0.2s; }
+.page-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.page-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<div class="glow-orb"></div>
+<div class="glow-orb2"></div>
+<div class="container">
+  <header>
+    <div class="logo-row">
+      <div class="logo-icon">&#9675;</div>
+      <h1>SOL <span>Fee</span> Tracker</h1>
+    </div>
+    <p class="subtitle">// track transaction fees by date &mdash; solana mainnet</p>
+  </header>
+
+  <div class="form-card">
+    <div class="field">
+      <label>Wallet Address</label>
+      <input type="text" id="walletInput" placeholder="Enter your Solana wallet address..." />
+    </div>
+    <div class="row-fields">
+      <div class="field">
+        <label>Date</label>
+        <input type="date" id="dateInput" />
+      </div>
+      <div class="field">
+        <label>RPC Endpoint</label>
+        <input type="text" id="rpcInput" value="https://api.mainnet-beta.solana.com" />
+      </div>
+    </div>
+    <div class="rpc-note">
+      For better rate limits, get a free key from <a href="https://www.helius.dev" target="_blank">Helius</a> or <a href="https://www.quicknode.com" target="_blank">QuickNode</a> and paste your RPC URL above.
+    </div>
+    <button class="btn" id="fetchBtn" onclick="fetchFees()">
+      <span class="btn-text">Fetch Fee Data</span>
+      <div class="spinner"></div>
+    </button>
+    <div class="error-box" id="errorBox"></div>
+  </div>
+
+  <div id="results">
+    <div class="summary-grid">
+      <div class="stat-card highlight" style="animation-delay:0s">
+        <div class="stat-label">Total Fees Paid</div>
+        <div class="stat-value accent" id="totalFees">-</div>
+        <div class="stat-sub" id="totalFeesSub">SOL</div>
+      </div>
+      <div class="stat-card" style="animation-delay:0.1s">
+        <div class="stat-label">Transactions</div>
+        <div class="stat-value" id="txCount">-</div>
+        <div class="stat-sub" id="txDate">on selected date</div>
+      </div>
+      <div class="stat-card" style="animation-delay:0.2s">
+        <div class="stat-label">Avg Fee / Tx</div>
+        <div class="stat-value" id="avgFee">-</div>
+        <div class="stat-sub">SOL per transaction</div>
+      </div>
+    </div>
+    <div class="section-header">
+      <div class="section-title">Transaction Breakdown</div>
+      <button class="export-btn" onclick="exportCSV()">&#8595; Export CSV</button>
+    </div>
+    <div class="tx-list" id="txList"></div>
+    <div class="pagination" id="pagination"></div>
+  </div>
+</div>
+
+<script>
+let allTxs = [];
+let currentPage = 1;
+const PAGE_SIZE = 20;
+
+function setLoading(on) {
+  const btn = document.getElementById('fetchBtn');
+  btn.disabled = on;
+  btn.classList.toggle('loading', on);
+}
+function showError(msg) {
+  const box = document.getElementById('errorBox');
+  box.textContent = msg;
+  box.style.display = 'block';
+}
+function hideError() { document.getElementById('errorBox').style.display = 'none'; }
+function lamportsToSol(l) { return (l / 1e9).toFixed(6); }
+
+async function rpcCall(rpc, method, params) {
+  const res = await fetch('/api/rpc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.result;
+}
+
+async function fetchFees() {
+  hideError();
+  const wallet = document.getElementById('walletInput').value.trim();
+  const dateStr = document.getElementById('dateInput').value;
+  const rpc = document.getElementById('rpcInput').value.trim() || 'https://api.mainnet-beta.solana.com';
+  if (!wallet) return showError('Please enter a wallet address.');
+  if (!dateStr) return showError('Please select a date.');
+
+  const date = new Date(dateStr);
+  const startTs = Math.floor(date.getTime() / 1000);
+  const endTs = startTs + 86400;
+
+  setLoading(true);
+  document.getElementById('results').style.display = 'none';
+  allTxs = [];
+
+  try {
+    let signatures = [];
+    let before = undefined;
+
+    outer: while (true) {
+      const opts = { limit: 1000, commitment: 'confirmed' };
+      if (before) opts.before = before;
+      const result = await rpcCall(rpc, 'getSignaturesForAddress', [wallet, opts]);
+      if (!result || result.length === 0) break;
+      for (const sig of result) {
+        if (sig.blockTime === null || sig.blockTime < startTs) break outer;
+        if (sig.blockTime < endTs) signatures.push(sig);
+      }
+      if (result.length < 1000) break;
+      before = result[result.length - 1].signature;
+    }
+
+    if (signatures.length === 0) {
+      setLoading(false);
+      return showError('No transactions found on ' + dateStr + '. Try a different date or check the address.');
+    }
+
+    const BATCH = 40;
+    let txDetails = [];
+    for (let i = 0; i < signatures.length; i += BATCH) {
+      const batch = signatures.slice(i, i + BATCH);
+      const details = await Promise.all(
+        batch.map(s => rpcCall(rpc, 'getTransaction', [s.signature, { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]).catch(() => null))
+      );
+      txDetails = txDetails.concat(details);
+    }
+
+    allTxs = signatures.map((sig, i) => {
+      const d = txDetails[i];
+      return { signature: sig.signature, fee: d && d.meta ? d.meta.fee : 0, err: d && d.meta ? d.meta.err : null, blockTime: sig.blockTime };
+    });
+    allTxs.sort((a, b) => b.blockTime - a.blockTime);
+
+    const totalFees = allTxs.reduce((s, t) => s + t.fee, 0);
+    const avg = allTxs.length ? totalFees / allTxs.length : 0;
+
+    document.getElementById('totalFees').textContent = lamportsToSol(totalFees) + ' SOL';
+    document.getElementById('totalFeesSub').textContent = totalFees + ' lamports total';
+    document.getElementById('txCount').textContent = allTxs.length;
+    document.getElementById('txDate').textContent = dateStr;
+    document.getElementById('avgFee').textContent = lamportsToSol(Math.round(avg));
+
+    currentPage = 1;
+    renderPage();
+    document.getElementById('results').style.display = 'block';
+    document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch(e) {
+    showError('Error: ' + (e.message || 'Failed to fetch data. Check RPC or try again.'));
+  }
+  setLoading(false);
+}
+
+function renderPage() {
+  const list = document.getElementById('txList');
+  const totalPages = Math.ceil(allTxs.length / PAGE_SIZE);
+  const slice = allTxs.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  list.innerHTML = slice.map((tx, idx) => {
+    const time = new Date(tx.blockTime * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const short = tx.signature.slice(0, 16) + '...' + tx.signature.slice(-6);
+    const failed = tx.err !== null && tx.err !== undefined;
+    return '<div class="tx-row" style="animation-delay:' + (idx * 0.025) + 's">'
+      + '<div class="tx-meta"><div class="tx-status ' + (failed ? 'failed' : '') + '"></div>'
+      + '<div><div class="tx-sig"><a href="https://solscan.io/tx/' + tx.signature + '" target="_blank">' + short + '</a>'
+      + (failed ? '<span class="tag">failed</span>' : '') + '</div></div></div>'
+      + '<div class="tx-time">' + time + '</div>'
+      + '<div class="tx-fee">' + lamportsToSol(tx.fee) + ' SOL</div></div>';
+  }).join('');
+
+  const pag = document.getElementById('pagination');
+  if (totalPages <= 1) { pag.innerHTML = ''; return; }
+  pag.innerHTML = '<button class="page-btn" onclick="changePage(-1)" ' + (currentPage === 1 ? 'disabled' : '') + '>&larr; Prev</button>'
+    + '<span>Page ' + currentPage + ' of ' + totalPages + '</span>'
+    + '<button class="page-btn" onclick="changePage(1)" ' + (currentPage === totalPages ? 'disabled' : '') + '>Next &rarr;</button>';
+}
+
+function changePage(dir) {
+  currentPage += dir;
+  renderPage();
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+}
+
+function exportCSV() {
+  if (!allTxs.length) return;
+  const dateStr = document.getElementById('dateInput').value;
+  const rows = [['Signature', 'Time (UTC)', 'Fee (SOL)', 'Fee (Lamports)', 'Status']];
+  allTxs.forEach(tx => {
+    const failed = tx.err !== null && tx.err !== undefined;
+    rows.push([tx.signature, new Date(tx.blockTime * 1000).toISOString(), lamportsToSol(tx.fee), tx.fee, failed ? 'Failed' : 'Success']);
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' }));
+  a.download = 'sol-fees-' + dateStr + '.csv';
+  a.click();
+}
+
+document.getElementById('dateInput').value = new Date().toISOString().split('T')[0];
+document.getElementById('walletInput').addEventListener('keydown', function(e) { if (e.key === 'Enter') fetchFees(); });
+</script>
+</body>
+</html>
